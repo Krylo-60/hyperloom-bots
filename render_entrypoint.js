@@ -246,7 +246,7 @@ coreClient.on('interactionCreate', async interaction => {
             if (dbUrl) {
                 const pg = new PgClient({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
                 await pg.connect();
-                await pg.query('INSERT INTO studio_reward_codes (code, reward_kc, reward_item, discord_user_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING;', [code, 500, 'Speed Trail', interaction.user.id]);
+                await pg.query('INSERT INTO studio_reward_codes (code, reward_kc, reward_item, discord_user_id) VALUES ($1, $2, $3, $4) ON CONFLICT (code) DO NOTHING;', [code, 500, 'Speed Trail', interaction.user.id]);
                 await pg.end();
             }
         } catch (dbErr) {
