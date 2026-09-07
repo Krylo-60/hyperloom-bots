@@ -1,0 +1,11 @@
+{
+  "name": "hyperloom-discord-bots",
+  "version": "1.0.0",
+  "description": "24/7 Cloud Engine for HyperLoom Studios Discord Bots",
+  "main": "render_entrypoint.js",
+  "scripts": {
+    "start": "node render_entrypoint.js",
+    "postinstall": "cd giveaway_bot && npm install"
+  },
+  "dependencies": {}
+}
