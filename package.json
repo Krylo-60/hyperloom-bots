@@ -4,8 +4,10 @@
   "description": "24/7 Cloud Engine for HyperLoom Studios Discord Bots",
   "main": "render_entrypoint.js",
   "scripts": {
-    "start": "node render_entrypoint.js",
-    "postinstall": "cd giveaway_bot && npm install"
+    "start": "node render_entrypoint.js"
   },
-  "dependencies": {}
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "ms": "^2.1.3"
+  }
 }
