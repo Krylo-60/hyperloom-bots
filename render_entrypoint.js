@@ -116,7 +116,7 @@ const server = http.createServer(async (req, res) => {
             } catch (err) {
                 console.error('API /api/redeem error:', err);
                 res.writeHead(500, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ success: false, message: 'Server error' }));
+                return res.end(JSON.stringify({ success: false, message: 'Server error: ' + err.message }));
             }
         });
         return;
