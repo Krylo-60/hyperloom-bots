@@ -238,24 +238,43 @@ coreClient.on('interactionCreate', async interaction => {
     if (!interaction.isChatInputCommand()) return;
 
     if (interaction.commandName === 'getcode') {
-        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-        let code = 'HYPER-';
-        for (let i = 0; i < 6; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
+        let code = '';
+        let rewardKc = 500;
+        let rewardItem = 'Speed Trail';
 
         try {
             if (dbUrl) {
                 const pg = new PgClient({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
                 await pg.connect();
-                await pg.query('INSERT INTO studio_reward_codes (code, reward_kc, reward_item, discord_user_id) VALUES ($1, $2, $3, $4) ON CONFLICT (code) DO NOTHING;', [code, 500, 'Speed Trail', interaction.user.id]);
+                // Check if user already has an assigned code
+                const existing = await pg.query('SELECT code, reward_kc, reward_item FROM studio_reward_codes WHERE discord_user_id = $1 LIMIT 1;', [interaction.user.id]);
+                if (existing.rows.length > 0) {
+                    code = existing.rows[0].code;
+                    rewardKc = existing.rows[0].reward_kc;
+                    rewardItem = existing.rows[0].reward_item;
+                } else {
+                    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+                    let suffix = '';
+                    for (let i = 0; i < 6; i++) suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+                    code = `HYPER-${suffix}`;
+                    await pg.query('INSERT INTO studio_reward_codes (code, reward_kc, reward_item, discord_user_id) VALUES ($1, $2, $3, $4) ON CONFLICT (code) DO NOTHING;', [code, rewardKc, rewardItem, interaction.user.id]);
+                }
                 await pg.end();
             }
         } catch (dbErr) {
-            console.error('DB insert error on /getcode:', dbErr.message);
+            console.error('DB error on /getcode:', dbErr.message);
+        }
+
+        if (!code) {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let suffix = '';
+            for (let i = 0; i < 6; i++) suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+            code = `HYPER-${suffix}`;
         }
 
         const embed = new EmbedBuilder()
             .setTitle('💻 YOUR EXCLUSIVE REWARD CODE')
-            .setDescription(`Here is your unique Discord Member in-game code:\n\n### \`${code}\`\n\n**How to redeem:**\n1. Open our upcoming game on Roblox\n2. Click on **Rewards ➔ Server Code**\n3. Paste \`${code}\` to claim **+500 KC & Speed Trail**! 🎁\n\n*Verified in HyperLoom Cloud Database*`)
+            .setDescription(`Here is your unique Discord Member in-game code:\n\n### \`${code}\`\n\n**How to redeem:**\n1. Open our upcoming game on Roblox\n2. Click on **Rewards ➔ Server Code**\n3. Paste \`${code}\` to claim **+${rewardKc} KC & ${rewardItem}**! 🎁\n\n*Verified in HyperLoom Cloud Database*`)
             .setColor(0x00FFCC)
             .setFooter({ text: 'One-time use per player • HyperLoom Studios' });
 
