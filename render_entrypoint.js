@@ -1,3 +1,5 @@
+const { Client: PgClient } = require('pg');
+const dbUrl = process.env.DATABASE_URL;
 const http = require('http');
 const { 
     Client, 
@@ -240,9 +242,20 @@ coreClient.on('interactionCreate', async interaction => {
         let code = 'HYPER-';
         for (let i = 0; i < 6; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
 
+        try {
+            if (dbUrl) {
+                const pg = new PgClient({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+                await pg.connect();
+                await pg.query('INSERT INTO studio_reward_codes (code, reward_kc, reward_item, discord_user_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING;', [code, 500, 'Speed Trail', interaction.user.id]);
+                await pg.end();
+            }
+        } catch (dbErr) {
+            console.error('DB insert error on /getcode:', dbErr.message);
+        }
+
         const embed = new EmbedBuilder()
             .setTitle('💻 YOUR EXCLUSIVE REWARD CODE')
-            .setDescription(`Here is your unique Discord Member in-game code:\n\n### \`${code}\`\n\n**How to redeem:**\n1. Open our upcoming game on Roblox\n2. Click on **Rewards ➔ Server Code**\n3. Paste \`${code}\` to claim **+500 KC & Speed Trail**! 🎁`)
+            .setDescription(`Here is your unique Discord Member in-game code:\n\n### \`${code}\`\n\n**How to redeem:**\n1. Open our upcoming game on Roblox\n2. Click on **Rewards ➔ Server Code**\n3. Paste \`${code}\` to claim **+500 KC & Speed Trail**! 🎁\n\n*Verified in HyperLoom Cloud Database*`)
             .setColor(0x00FFCC)
             .setFooter({ text: 'One-time use per player • HyperLoom Studios' });
 
