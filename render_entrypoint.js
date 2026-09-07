@@ -22,24 +22,169 @@ const CORE_TOKEN = process.env.CORE_TOKEN;
 console.log('🚀 [HyperLoom Cloud] Initializing 24/7 Dual-Bot Fleet...');
 
 // ==========================================
-// 1. HTTP HEALTH CHECK SERVER (For UptimeRobot)
+// 1. HTTP HEALTH & ROBLOX API SERVER
 // ==========================================
-const server = http.createServer((req, res) => {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({
-        status: 'online',
-        fleet: 'HyperLoom Studios Discord Bots',
-        uptime: process.uptime(),
-        bots: {
-            giveawayBot: giveawayClient.isReady() ? 'ONLINE' : 'CONNECTING',
-            coreBot: coreClient.isReady() ? 'ONLINE' : 'CONNECTING'
-        },
-        timestamp: new Date().toISOString()
-    }));
+const server = http.createServer(async (req, res) => {
+    // CORS headers for secure API communication
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+    if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        return res.end();
+    }
+
+    const url = new URL(req.url, `http://${req.headers.host}`);
+
+    // GET /: Health Check Endpoint for UptimeRobot
+    if (req.method === 'GET' && url.pathname === '/') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({
+            status: 'online',
+            fleet: 'HyperLoom Studios Discord Bots',
+            uptime: process.uptime(),
+            bots: {
+                giveawayBot: giveawayClient.isReady() ? 'ONLINE' : 'CONNECTING',
+                coreBot: coreClient.isReady() ? 'ONLINE' : 'CONNECTING'
+            },
+            timestamp: new Date().toISOString()
+        }));
+    }
+
+    // POST /api/redeem: Called by Roblox to redeem a code
+    if (req.method === 'POST' && url.pathname === '/api/redeem') {
+        let body = '';
+        req.on('data', chunk => { body += chunk; });
+        req.on('end', async () => {
+            try {
+                const data = JSON.parse(body || '{}');
+                const { code, robloxUserId, robloxUsername } = data;
+
+                if (!code || !robloxUserId) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ success: false, message: 'Missing code or robloxUserId' }));
+                }
+
+                if (!dbUrl) {
+                    res.writeHead(500, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ success: false, message: 'Database not connected' }));
+                }
+
+                const pg = new PgClient({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+                await pg.connect();
+
+                const codeRes = await pg.query('SELECT * FROM studio_reward_codes WHERE UPPER(code) = UPPER($1) LIMIT 1;', [code.trim()]);
+                if (codeRes.rows.length === 0) {
+                    await pg.end();
+                    res.writeHead(404, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ success: false, message: 'Invalid code!' }));
+                }
+
+                const row = codeRes.rows[0];
+                if (row.is_claimed) {
+                    await pg.end();
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ success: false, message: 'Code already claimed!' }));
+                }
+
+                // Mark code claimed
+                await pg.query('UPDATE studio_reward_codes SET is_claimed = TRUE, claimed_by_roblox_id = $1 WHERE code = $2;', [String(robloxUserId), row.code]);
+
+                // Update or insert into studio_users with 300 seconds (5 active online minutes) of 2x boost
+                await pg.query(`
+                    INSERT INTO studio_users (roblox_user_id, roblox_username, kc_balance, has_discord_tag, boost_seconds_remaining)
+                    VALUES ($1, $2, $3, TRUE, 300)
+                    ON CONFLICT (roblox_user_id) DO UPDATE 
+                    SET kc_balance = studio_users.kc_balance + EXCLUDED.kc_balance,
+                        has_discord_tag = TRUE,
+                        boost_seconds_remaining = studio_users.boost_seconds_remaining + 300,
+                        roblox_username = EXCLUDED.roblox_username;
+                `, [String(robloxUserId), robloxUsername || 'Unknown', Number(row.reward_kc) || 500]);
+
+                await pg.end();
+
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({
+                    success: true,
+                    code: row.code,
+                    rewardKc: Number(row.reward_kc),
+                    rewardItem: row.reward_item,
+                    onlineBoostSeconds: 300,
+                    hasDiscordTag: true
+                }));
+            } catch (err) {
+                console.error('API /api/redeem error:', err);
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ success: false, message: 'Server error' }));
+            }
+        });
+        return;
+    }
+
+    // POST /api/sync-boost: Called by Roblox to save/load online boost countdown
+    if (req.method === 'POST' && url.pathname === '/api/sync-boost') {
+        let body = '';
+        req.on('data', chunk => { body += chunk; });
+        req.on('end', async () => {
+            try {
+                const data = JSON.parse(body || '{}');
+                const { robloxUserId, secondsRemaining } = data;
+
+                if (!robloxUserId) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ success: false, message: 'Missing robloxUserId' }));
+                }
+
+                if (!dbUrl) {
+                    res.writeHead(500, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ success: false, message: 'Database not configured' }));
+                }
+
+                const pg = new PgClient({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+                await pg.connect();
+
+                if (typeof secondsRemaining === 'number') {
+                    // Update remaining seconds in DB
+                    await pg.query('UPDATE studio_users SET boost_seconds_remaining = $1 WHERE roblox_user_id = $2;', [Math.max(0, secondsRemaining), String(robloxUserId)]);
+                }
+
+                // Fetch current user status
+                const userRes = await pg.query('SELECT has_discord_tag, boost_seconds_remaining, kc_balance FROM studio_users WHERE roblox_user_id = $1 LIMIT 1;', [String(robloxUserId)]);
+                await pg.end();
+
+                if (userRes.rows.length > 0) {
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({
+                        success: true,
+                        hasDiscordTag: userRes.rows[0].has_discord_tag,
+                        boostSecondsRemaining: userRes.rows[0].boost_seconds_remaining,
+                        kcBalance: userRes.rows[0].kc_balance
+                    }));
+                } else {
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({
+                        success: true,
+                        hasDiscordTag: false,
+                        boostSecondsRemaining: 0,
+                        kcBalance: 0
+                    }));
+                }
+            } catch (err) {
+                console.error('API /api/sync-boost error:', err);
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ success: false, message: 'Server error' }));
+            }
+        });
+        return;
+    }
+
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Endpoint not found' }));
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-    console.log(`[Health Server] Listening on port ${PORT} (24/7 Uptime Ready)`);
+    console.log(`[Health Server & API] Listening on port ${PORT} (24/7 Cloud Ready)`);
 });
 
 // ==========================================
