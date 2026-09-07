@@ -81,7 +81,7 @@ giveawayClient.once('ready', async () => {
 
     try {
         const rest = new REST({ version: '10' }).setToken(GIVEAWAY_TOKEN);
-        await rest.put(Routes.applicationCommands(giveawayClient.user.id), { body: giveawayCommands });
+        await rest.put(Routes.applicationGuildCommands(giveawayClient.user.id, '1546229086274457610'), { body: giveawayCommands });
         console.log('🎁 [HyperLoom Giveaways] Commands synced.');
     } catch (e) {
         console.error('Giveaway command sync error:', e.message);
@@ -209,7 +209,7 @@ coreClient.once('ready', async () => {
 
     try {
         const rest = new REST({ version: '10' }).setToken(CORE_TOKEN);
-        await rest.put(Routes.applicationCommands(coreClient.user.id), { body: coreCommands });
+        await rest.put(Routes.applicationGuildCommands(coreClient.user.id, '1546229086274457610'), { body: coreCommands });
         console.log('⚙️ [HyperLoom Bot] Commands synced.');
     } catch (e) {
         console.error('Core command sync error:', e.message);
