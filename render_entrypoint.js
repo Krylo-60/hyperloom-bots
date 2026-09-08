@@ -179,6 +179,104 @@ const server = http.createServer(async (req, res) => {
         return;
     }
 
+    // POST /api/link-account: Called by Roblox when player inputs /link code in-game
+    if (req.method === 'POST' && url.pathname === '/api/link-account') {
+        let body = '';
+        req.on('data', chunk => { body += chunk; });
+        req.on('end', async () => {
+            try {
+                const data = JSON.parse(body || '{}');
+                const { code, robloxUserId, robloxUsername } = data;
+
+                if (!code || !robloxUserId) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ success: false, message: 'Missing code or robloxUserId' }));
+                }
+
+                if (!dbUrl) {
+                    res.writeHead(500, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ success: false, message: 'Database not connected' }));
+                }
+
+                const pg = new PgClient({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+                await pg.connect();
+
+                // Look up active link code that hasn't expired
+                const linkRes = await pg.query(
+                    'SELECT * FROM studio_link_codes WHERE UPPER(code) = UPPER($1) AND expires_at > NOW() LIMIT 1;',
+                    [code.trim()]
+                );
+
+                if (linkRes.rows.length === 0) {
+                    await pg.end();
+                    res.writeHead(404, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ success: false, message: 'Invalid or expired link code!' }));
+                }
+
+                const discordId = linkRes.rows[0].discord_id;
+
+                // Update or insert into studio_users to permanently link Discord ID to Roblox User ID
+                await pg.query(`
+                    INSERT INTO studio_users (roblox_user_id, roblox_username, discord_id, has_discord_tag, boost_seconds_remaining)
+                    VALUES ($1, $2, $3, TRUE, 300)
+                    ON CONFLICT (roblox_user_id) DO UPDATE 
+                    SET discord_id = EXCLUDED.discord_id,
+                        roblox_username = EXCLUDED.roblox_username,
+                        has_discord_tag = TRUE,
+                        boost_seconds_remaining = studio_users.boost_seconds_remaining + 300;
+                `, [String(robloxUserId), robloxUsername || 'Unknown', String(discordId)]);
+
+                // Consume the code so it cannot be used again
+                await pg.query('DELETE FROM studio_link_codes WHERE UPPER(code) = UPPER($1);', [code.trim()]);
+                await pg.end();
+
+                // Auto-assign Verified Member role in Discord & update nickname
+                try {
+                    const guild = coreClient.guilds.cache.get('1546229086274457610');
+                    if (guild) {
+                        const member = await guild.members.fetch(discordId).catch(() => null);
+                        if (member) {
+                            // Find or create 'Verified Member' role
+                            let verifiedRole = guild.roles.cache.find(r => r.name.toLowerCase().includes('verified'));
+                            if (!verifiedRole) {
+                                verifiedRole = await guild.roles.create({
+                                    name: '✅ Verified Member',
+                                    color: 0x00FFCC,
+                                    reason: 'Auto-created for verified Roblox players'
+                                }).catch(() => null);
+                            }
+                            if (verifiedRole && !member.roles.cache.has(verifiedRole.id)) {
+                                await member.roles.add(verifiedRole).catch(() => {});
+                            }
+                            // Try to update nickname to Roblox username
+                            if (!member.permissions.has('Administrator')) {
+                                await member.setNickname(`${robloxUsername}`).catch(() => {});
+                            }
+                            // Send confirmation DM if possible
+                            await member.send(`🎉 **[HyperLoom Link]** Successfully linked your Discord to Roblox account **${robloxUsername}**! You now have the in-game **[💬 DISCORD MEMBER]** tag and active boosts!`).catch(() => {});
+                        }
+                    }
+                } catch (discordErr) {
+                    console.error('Discord role update error:', discordErr.message);
+                }
+
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({
+                    success: true,
+                    discordId: discordId,
+                    robloxUsername: robloxUsername,
+                    onlineBoostSeconds: 300,
+                    hasDiscordTag: true
+                }));
+            } catch (err) {
+                console.error('API /api/link-account error:', err);
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ success: false, message: 'Server error: ' + err.message }));
+            }
+        });
+        return;
+    }
+
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Endpoint not found' }));
 });
@@ -337,6 +435,7 @@ const coreClient = new Client({
 });
 
 const coreCommands = [
+    new SlashCommandBuilder().setName('link').setDescription('Link your Discord account to your Roblox avatar!'),
     new SlashCommandBuilder().setName('getcode').setDescription('Generate your exclusive in-game reward code!'),
     new SlashCommandBuilder().setName('serverinfo').setDescription('View HyperLoom Studios Discord statistics'),
     new SlashCommandBuilder().setName('roblox-user').setDescription('Lookup a Roblox player public profile')
@@ -381,6 +480,48 @@ coreClient.on('messageCreate', async message => {
 // Slash command handlers
 coreClient.on('interactionCreate', async interaction => {
     if (!interaction.isChatInputCommand()) return;
+
+    if (interaction.commandName === 'link') {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = 'HL-';
+        for (let i = 0; i < 4; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
+
+        try {
+            if (dbUrl) {
+                const pg = new PgClient({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+                await pg.connect();
+                // Check if user already has a linked Roblox account
+                const userCheck = await pg.query('SELECT roblox_username FROM studio_users WHERE discord_id = $1 LIMIT 1;', [interaction.user.id]);
+                if (userCheck.rows.length > 0 && userCheck.rows[0].roblox_username) {
+                    await pg.end();
+                    const embed = new EmbedBuilder()
+                        .setTitle('✅ ALREADY LINKED')
+                        .setDescription(`Your Discord is already linked to Roblox user **${userCheck.rows[0].roblox_username}**!\n\nYou have the in-game **[💬 DISCORD MEMBER]** tag active!`)
+                        .setColor(0x00FFCC);
+                    return interaction.reply({ embeds: [embed], ephemeral: true });
+                }
+
+                // Delete old pending codes for this user
+                await pg.query('DELETE FROM studio_link_codes WHERE discord_id = $1;', [interaction.user.id]);
+                // Insert new 15-min code
+                await pg.query(
+                    'INSERT INTO studio_link_codes (code, discord_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL \'15 minutes\');',
+                    [code, interaction.user.id]
+                );
+                await pg.end();
+            }
+        } catch (dbErr) {
+            console.error('DB error on /link:', dbErr.message);
+        }
+
+        const embed = new EmbedBuilder()
+            .setTitle('🔗 LINK YOUR ROBLOX ACCOUNT')
+            .setDescription(`Here is your temporary link code:\n\n# \`${code}\`\n\n**How to verify:**\n1. Open our upcoming game on Roblox\n2. Click on **🔗 Link Discord** in the game menu\n3. Enter \`${code}\` and press **Confirm**!\n\n**🎁 Instant Rewards:**\n• **[💬 DISCORD MEMBER]** In-Game Overhead Tag\n• **+10% KC Multiplier** Permanent Boost\n• **5 Minutes 2x Active Boost Frenzy**\n• Verified Member Role in Discord\n\n*Code expires in 15 minutes*`)
+            .setColor(0x00FF99)
+            .setFooter({ text: 'HyperLoom Secure Link Engine • HyperLoom Studios' });
+
+        return interaction.reply({ embeds: [embed], ephemeral: true });
+    }
 
     if (interaction.commandName === 'getcode') {
         let code = '';
