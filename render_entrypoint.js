@@ -277,6 +277,407 @@ const server = http.createServer(async (req, res) => {
         return;
     }
 
+    // ==========================================
+    // PRIVATE CREATOR DASHBOARD: GET /admin
+    // ==========================================
+    if (req.method === 'GET' && url.pathname === '/admin') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end(`
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HyperLoom Studios • Creator Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #090B10;
+            --card: rgba(18, 22, 34, 0.75);
+            --card-border: rgba(0, 255, 204, 0.15);
+            --neon-cyan: #00FFCC;
+            --neon-pink: #FF007F;
+            --neon-green: #00FF88;
+            --text-main: #FFFFFF;
+            --text-muted: #8E99B0;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: radial-gradient(circle at top right, #111a2e, var(--bg) 65%);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding: 24px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 28px;
+            background: var(--card);
+            border: 1px solid var(--card-border);
+            border-radius: 18px;
+            backdrop-filter: blur(12px);
+            margin-bottom: 24px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        .logo-wrap { display: flex; align-items: center; gap: 16px; }
+        .logo-badge {
+            width: 44px; height: 44px;
+            background: linear-gradient(135deg, var(--neon-cyan), var(--neon-pink));
+            border-radius: 12px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 22px; font-weight: 800; color: #000;
+        }
+        h1 { font-size: 22px; font-weight: 800; letter-spacing: 0.5px; }
+        .creator-tag {
+            background: rgba(0, 255, 204, 0.12);
+            border: 1px solid var(--neon-cyan);
+            color: var(--neon-cyan);
+            padding: 6px 14px;
+            border-radius: 30px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+            margin-bottom: 24px;
+        }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 24px;
+            backdrop-filter: blur(10px);
+            position: relative;
+            overflow: hidden;
+        }
+        .card::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+            background: linear-gradient(90deg, var(--neon-cyan), transparent);
+        }
+        .stat-label { color: var(--text-muted); font-size: 13px; font-weight: 600; text-transform: uppercase; margin-bottom: 8px; }
+        .stat-val { font-size: 32px; font-weight: 800; color: var(--text-main); font-family: 'JetBrains Mono', monospace; }
+        .btn {
+            background: linear-gradient(135deg, var(--neon-cyan), #00A2FF);
+            color: #000; font-weight: 700; border: none; padding: 12px 20px;
+            border-radius: 10px; cursor: pointer; font-size: 14px;
+            transition: all 0.2s ease;
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,255,204,0.35); }
+        .btn-danger {
+            background: linear-gradient(135deg, var(--neon-pink), #FF4D4D);
+            color: #fff;
+        }
+        .btn-danger:hover { box-shadow: 0 6px 20px rgba(255,0,127,0.4); }
+        .panel {
+            background: var(--card);
+            border: 1px solid var(--card-border);
+            border-radius: 18px;
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+        .panel-title { font-size: 18px; font-weight: 700; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+        th, td { text-align: left; padding: 12px 16px; font-size: 14px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+        th { color: var(--text-muted); font-weight: 600; text-transform: uppercase; font-size: 12px; }
+        .tag-member { background: rgba(0,255,204,0.15); color: var(--neon-cyan); padding: 4px 8px; border-radius: 6px; font-weight: 600; font-size: 11px; }
+        input, select {
+            background: #0e1320; border: 1px solid rgba(255,255,255,0.15);
+            color: #fff; padding: 10px 14px; border-radius: 8px; font-size: 14px; width: 100%;
+            margin-bottom: 12px; font-family: inherit;
+        }
+        .flex-row { display: flex; gap: 12px; align-items: center; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo-wrap">
+                <div class="logo-badge">HL</div>
+                <div>
+                    <h1>HyperLoom Studios • Master Console</h1>
+                    <p style="color: var(--text-muted); font-size: 13px;">Creator Control Engine v2.0 • 24/7 Cloud</p>
+                </div>
+            </div>
+            <div class="creator-tag">👑 Creator: Krylo_BloxMC</div>
+        </header>
+
+        <div class="grid">
+            <div class="card">
+                <div class="stat-label">Total Verified Players</div>
+                <div class="stat-val" id="stat-players">Loading...</div>
+            </div>
+            <div class="card">
+                <div class="stat-label">Total KC in Circulation</div>
+                <div class="stat-val" id="stat-kc">Loading...</div>
+            </div>
+            <div class="card">
+                <div class="stat-label">Active Reward Codes</div>
+                <div class="stat-val" id="stat-codes">Loading...</div>
+            </div>
+            <div class="card">
+                <div class="stat-label">Cloud Bot Status</div>
+                <div class="stat-val" style="color: var(--neon-green); font-size: 24px;">● ONLINE (24/7)</div>
+            </div>
+        </div>
+
+        <div class="panel" style="border: 1px solid var(--neon-pink);">
+            <div class="panel-title" style="color: var(--neon-pink);">🔥 Admin Abuse Live Trigger</div>
+            <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 16px;">
+                Trigger global Admin Abuse across all active Roblox game servers instantly without kicking a single player!
+            </p>
+            <div class="flex-row">
+                <select id="abuse-mult" style="max-width: 180px; margin-bottom: 0;">
+                    <option value="2">2x KC Multiplier</option>
+                    <option value="3" selected>3x KC Multiplier (Standard)</option>
+                    <option value="5">5x KC Frenzy (Super)</option>
+                </select>
+                <select id="abuse-time" style="max-width: 180px; margin-bottom: 0;">
+                    <option value="300">5 Minutes</option>
+                    <option value="900" selected>15 Minutes</option>
+                    <option value="1800">30 Minutes</option>
+                </select>
+                <button class="btn btn-danger" onclick="triggerAdminAbuse()">🚀 LAUNCH ADMIN ABUSE</button>
+            </div>
+            <div id="abuse-msg" style="margin-top: 12px; font-weight: 600;"></div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">👥 Verified Players & Studio Members</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Roblox Username</th>
+                        <th>User ID</th>
+                        <th>Discord ID</th>
+                        <th>KC Balance</th>
+                        <th>Online Boost</th>
+                        <th>Tag</th>
+                    </tr>
+                </thead>
+                <tbody id="players-table">
+                    <tr><td colspan="6" style="text-align: center; color: var(--text-muted);">Loading live player database...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">🎟️ Create Reward Code</div>
+            <div class="flex-row" style="margin-bottom: 16px;">
+                <input type="text" id="new-code" placeholder="Code Name (e.g. VIP-BOOST-500)" style="margin-bottom: 0;">
+                <input type="number" id="new-kc" placeholder="KC Reward (e.g. 500)" style="margin-bottom: 0; max-width: 160px;">
+                <input type="text" id="new-item" placeholder="Reward Item (e.g. Golden Trail)" style="margin-bottom: 0;">
+                <button class="btn" onclick="createCode()">+ Add Code</button>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Code</th>
+                        <th>KC Amount</th>
+                        <th>Reward Item</th>
+                        <th>Claimed Status</th>
+                    </tr>
+                </thead>
+                <tbody id="codes-table">
+                    <tr><td colspan="4" style="text-align: center; color: var(--text-muted);">Loading codes...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        async function loadStats() {
+            try {
+                const res = await fetch('/api/admin/stats');
+                const data = await res.json();
+                if (data.success) {
+                    document.getElementById('stat-players').innerText = data.totalUsers;
+                    document.getElementById('stat-kc').innerText = Number(data.totalKc).toLocaleString() + ' KC';
+                    document.getElementById('stat-codes').innerText = data.totalCodes;
+
+                    // Populate players
+                    const pt = document.getElementById('players-table');
+                    pt.innerHTML = data.users.map(u => \`
+                        <tr>
+                            <td style="font-weight: 700; color: var(--neon-cyan);">\${u.roblox_username || 'Unknown'}</td>
+                            <td>\${u.roblox_user_id || 'N/A'}</td>
+                            <td><span style="font-family: monospace;">\${u.discord_id || 'N/A'}</span></td>
+                            <td style="font-weight: 700; color: #FFD700;">\${Number(u.kc_balance || 0).toLocaleString()} KC</td>
+                            <td>\${Math.floor((u.boost_seconds_remaining || 0) / 60)}m \${(u.boost_seconds_remaining || 0) % 60}s</td>
+                            <td><span class="tag-member">\${u.has_discord_tag ? '💬 MEMBER' : 'STANDARD'}</span></td>
+                        </tr>
+                    \`).join('');
+
+                    // Populate codes
+                    const ct = document.getElementById('codes-table');
+                    ct.innerHTML = data.codes.map(c => \`
+                        <tr>
+                            <td style="font-family: monospace; font-weight: 700; color: var(--neon-cyan);">\${c.code}</td>
+                            <td style="font-weight: 700;">+\${Number(c.reward_kc).toLocaleString()} KC</td>
+                            <td>\${c.reward_item || 'None'}</td>
+                            <td>\${c.is_claimed ? '<span style="color: #FF4D4D;">Claimed</span>' : '<span style="color: var(--neon-green);">Active</span>'}</td>
+                        </tr>
+                    \`).join('');
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        async function triggerAdminAbuse() {
+            const mult = document.getElementById('abuse-mult').value;
+            const duration = document.getElementById('abuse-time').value;
+            const msgEl = document.getElementById('abuse-msg');
+            msgEl.innerText = '⚡ Broadcasting Admin Abuse to all Roblox servers...';
+            msgEl.style.color = 'var(--neon-cyan)';
+
+            const res = await fetch('/api/admin/trigger-abuse', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ multiplier: mult, durationSeconds: duration })
+            });
+            const data = await res.json();
+            if (data.success) {
+                msgEl.innerText = '🔥 ADMIN ABUSE ACTIVE! ' + mult + 'x KC Multiplier live across servers for ' + (duration / 60) + ' minutes!';
+                msgEl.style.color = 'var(--neon-green)';
+            }
+        }
+
+        async function createCode() {
+            const code = document.getElementById('new-code').value.trim();
+            const kc = document.getElementById('new-kc').value.trim() || 500;
+            const item = document.getElementById('new-item').value.trim() || 'Exclusive Item';
+            if (!code) return alert('Enter a code name!');
+
+            await fetch('/api/admin/create-code', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code, rewardKc: kc, rewardItem: item })
+            });
+
+            document.getElementById('new-code').value = '';
+            loadStats();
+        }
+
+        loadStats();
+        setInterval(loadStats, 10000);
+    </script>
+</body>
+</html>
+        `);
+    }
+
+    // API: GET /api/admin/stats
+    if (req.method === 'GET' && url.pathname === '/api/admin/stats') {
+        try {
+            if (!dbUrl) throw new Error('Database not configured');
+            const pg = new PgClient({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+            await pg.connect();
+
+            const usersRes = await pg.query('SELECT roblox_user_id, roblox_username, discord_id, kc_balance, has_discord_tag, boost_seconds_remaining FROM studio_users ORDER BY created_at DESC LIMIT 50;');
+            const codesRes = await pg.query('SELECT code, reward_kc, reward_item, is_claimed FROM studio_reward_codes ORDER BY created_at DESC LIMIT 50;');
+            const kcSumRes = await pg.query('SELECT COALESCE(SUM(kc_balance), 0) as total_kc FROM studio_users;');
+            await pg.end();
+
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            return res.end(JSON.stringify({
+                success: true,
+                totalUsers: usersRes.rows.length,
+                totalCodes: codesRes.rows.length,
+                totalKc: kcSumRes.rows[0].total_kc,
+                users: usersRes.rows,
+                codes: codesRes.rows
+            }));
+        } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            return res.end(JSON.stringify({ success: false, message: err.message }));
+        }
+    }
+
+    // API: POST /api/admin/create-code
+    if (req.method === 'POST' && url.pathname === '/api/admin/create-code') {
+        let body = '';
+        req.on('data', chunk => { body += chunk; });
+        req.on('end', async () => {
+            try {
+                const data = JSON.parse(body || '{}');
+                const { code, rewardKc, rewardItem } = data;
+                if (!code) throw new Error('Missing code');
+
+                const pg = new PgClient({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+                await pg.connect();
+                await pg.query(
+                    'INSERT INTO studio_reward_codes (code, reward_kc, reward_item) VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING;',
+                    [code.toUpperCase().trim(), Number(rewardKc) || 500, rewardItem || 'Exclusive Item']
+                );
+                await pg.end();
+
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ success: true }));
+            } catch (err) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ success: false, message: err.message }));
+            }
+        });
+        return;
+    }
+
+    // API: POST /api/admin/trigger-abuse
+    if (req.method === 'POST' && url.pathname === '/api/admin/trigger-abuse') {
+        let body = '';
+        req.on('data', chunk => { body += chunk; });
+        req.on('end', async () => {
+            try {
+                const data = JSON.parse(body || '{}');
+                const { multiplier, durationSeconds } = data;
+
+                const pg = new PgClient({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+                await pg.connect();
+                await pg.query(`
+                    INSERT INTO studio_stats (stat_key, stat_value, updated_at) 
+                    VALUES ('admin_abuse', $1, NOW())
+                    ON CONFLICT (stat_key) DO UPDATE SET stat_value = EXCLUDED.stat_value, updated_at = NOW();
+                `, [JSON.stringify({
+                    active: true,
+                    multiplier: Number(multiplier) || 3,
+                    durationSeconds: Number(durationSeconds) || 900,
+                    startedAt: Date.now()
+                })]);
+                await pg.end();
+
+                // Send Discord announcement
+                try {
+                    const guild = coreClient.guilds.cache.get('1546229086274457610');
+                    if (guild) {
+                        const announceCh = guild.channels.cache.find(c => c.name.includes('announcements'));
+                        if (announceCh) {
+                            const embed = new EmbedBuilder()
+                                .setTitle('🚨 STUDIO CREATOR ADMIN ABUSE COMMENCED!')
+                                .setDescription(`👑 **Krylo_BloxMC** initiated a Studio-Wide Admin Abuse Event!\n\n**Multipliers:** \`${multiplier}x KC DROPS\`\n**Duration:** \`${Math.floor(durationSeconds/60)} Minutes\`\n**Servers:** ALL LIVE ROBLOX SERVERS\n\n*Join our game right now to catch the frenzy!*`)
+                                .setColor(0xFF007F)
+                                .setFooter({ text: 'HyperLoom Live Event Engine' });
+                            await announceCh.send({ content: '@everyone', embeds: [embed] });
+                        }
+                    }
+                } catch (dErr) {
+                    console.error('Discord announcement error on abuse:', dErr.message);
+                }
+
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ success: true }));
+            } catch (err) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ success: false, message: err.message }));
+            }
+        });
+        return;
+    }
+
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Endpoint not found' }));
 });
