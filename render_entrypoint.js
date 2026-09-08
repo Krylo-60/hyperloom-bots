@@ -392,10 +392,30 @@ const server = http.createServer(async (req, res) => {
             margin-bottom: 12px; font-family: inherit;
         }
         .flex-row { display: flex; gap: 12px; align-items: center; }
+        #auth-overlay {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(9, 11, 16, 0.95); backdrop-filter: blur(20px);
+            display: flex; align-items: center; justify-content: center; z-index: 9999;
+        }
+        .auth-box {
+            background: #121622; border: 1px solid var(--neon-cyan); border-radius: 20px;
+            padding: 36px; width: 380px; text-align: center; box-shadow: 0 10px 40px rgba(0,255,204,0.25);
+        }
     </style>
 </head>
 <body>
-    <div class="container">
+    <div id="auth-overlay">
+        <div class="auth-box">
+            <div class="logo-badge" style="margin: 0 auto 16px auto;">👑</div>
+            <h2 style="margin-bottom: 8px; font-weight: 800;">Creator Access Only</h2>
+            <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 20px;">Welcome back, Krylo_BloxMC. Enter your Master Key to unlock.</p>
+            <input type="password" id="auth-pass" placeholder="Enter Password" style="text-align: center; font-size: 18px; letter-spacing: 4px;" onkeydown="if(event.key==='Enter') verifyPass()">
+            <button class="btn" style="width: 100%;" onclick="verifyPass()">UNLOCK CONSOLE</button>
+            <div id="auth-err" style="color: #FF4D4D; font-size: 13px; margin-top: 12px; display: none;">❌ Invalid Password!</div>
+        </div>
+    </div>
+
+    <div class="container" id="dashboard-content" style="filter: blur(10px); pointer-events: none;">
         <header>
             <div class="logo-wrap">
                 <div class="logo-badge">HL</div>
@@ -491,9 +511,36 @@ const server = http.createServer(async (req, res) => {
     </div>
 
     <script>
+        let adminKey = localStorage.getItem('hl_admin_key') || '';
+
+        function verifyPass() {
+            const val = document.getElementById('auth-pass').value.trim();
+            if (val === '24714') {
+                adminKey = val;
+                localStorage.setItem('hl_admin_key', val);
+                document.getElementById('auth-overlay').style.display = 'none';
+                document.getElementById('dashboard-content').style.filter = 'none';
+                document.getElementById('dashboard-content').style.pointerEvents = 'auto';
+                loadStats();
+                setInterval(loadStats, 10000);
+            } else {
+                document.getElementById('auth-err').style.display = 'block';
+            }
+        }
+
+        if (adminKey === '24714') {
+            document.getElementById('auth-overlay').style.display = 'none';
+            document.getElementById('dashboard-content').style.filter = 'none';
+            document.getElementById('dashboard-content').style.pointerEvents = 'auto';
+            loadStats();
+            setInterval(loadStats, 10000);
+        }
+
         async function loadStats() {
             try {
-                const res = await fetch('/api/admin/stats');
+                const res = await fetch('/api/admin/stats', {
+                    headers: { 'Authorization': 'Bearer ' + adminKey }
+                });
                 const data = await res.json();
                 if (data.success) {
                     document.getElementById('stat-players').innerText = data.totalUsers;
@@ -538,7 +585,10 @@ const server = http.createServer(async (req, res) => {
 
             const res = await fetch('/api/admin/trigger-abuse', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + adminKey
+                },
                 body: JSON.stringify({ multiplier: mult, durationSeconds: duration })
             });
             const data = await res.json();
@@ -556,24 +606,36 @@ const server = http.createServer(async (req, res) => {
 
             await fetch('/api/admin/create-code', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + adminKey
+                },
                 body: JSON.stringify({ code, rewardKc: kc, rewardItem: item })
             });
 
             document.getElementById('new-code').value = '';
             loadStats();
         }
-
-        loadStats();
-        setInterval(loadStats, 10000);
     </script>
 </body>
 </html>
         `);
     }
 
+    // Helper: Verify 24714 password for Admin APIs
+    const checkAuth = (req, res) => {
+        const auth = req.headers['authorization'] || '';
+        if (auth !== 'Bearer 24714') {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Unauthorized: Invalid Creator Key' }));
+            return false;
+        }
+        return true;
+    };
+
     // API: GET /api/admin/stats
     if (req.method === 'GET' && url.pathname === '/api/admin/stats') {
+        if (!checkAuth(req, res)) return;
         try {
             if (!dbUrl) throw new Error('Database not configured');
             const pg = new PgClient({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
@@ -601,6 +663,7 @@ const server = http.createServer(async (req, res) => {
 
     // API: POST /api/admin/create-code
     if (req.method === 'POST' && url.pathname === '/api/admin/create-code') {
+        if (!checkAuth(req, res)) return;
         let body = '';
         req.on('data', chunk => { body += chunk; });
         req.on('end', async () => {
@@ -629,6 +692,7 @@ const server = http.createServer(async (req, res) => {
 
     // API: POST /api/admin/trigger-abuse
     if (req.method === 'POST' && url.pathname === '/api/admin/trigger-abuse') {
+        if (!checkAuth(req, res)) return;
         let body = '';
         req.on('data', chunk => { body += chunk; });
         req.on('end', async () => {
