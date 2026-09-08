@@ -549,15 +549,17 @@ const server = http.createServer(async (req, res) => {
                     document.getElementById('stat-kc').innerText = Number(data.totalKc).toLocaleString() + ' KC';
                     document.getElementById('stat-codes').innerText = data.totalCodes;
 
-                    // Populate players
+                    // Populate players directly from Database
                     const pt = document.getElementById('players-table');
                     pt.innerHTML = data.users.map(u => {
-                        const isOwner = (u.discord_id === '1414143825538191373' || (u.roblox_username && u.roblox_username.toLowerCase() === 'krylo_bloxmc'));
-                        const isDev = (u.roblox_username && u.roblox_username.toLowerCase() === 'teevee001');
+                        const role = (u.studio_role || 'MEMBER').toUpperCase();
                         let tagHtml = '<span class="tag-member">STANDARD</span>';
-                        if (isOwner) {
+                        let isOwner = false;
+
+                        if (role === 'OWNER') {
+                            isOwner = true;
                             tagHtml = '<span class="tag-owner">👑 STUDIO CREATOR</span>';
-                        } else if (isDev) {
+                        } else if (role === 'LEAD_DEV' || role === 'DEV') {
                             tagHtml = '<span class="tag-dev">🛠️ LEAD DEVELOPER</span>';
                         } else if (u.has_discord_tag) {
                             tagHtml = '<span class="tag-member">💬 DISCORD MEMBER</span>';
@@ -656,7 +658,7 @@ const server = http.createServer(async (req, res) => {
             const pg = new PgClient({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
             await pg.connect();
 
-            const usersRes = await pg.query('SELECT roblox_user_id, roblox_username, discord_id, kc_balance, has_discord_tag, boost_seconds_remaining FROM studio_users ORDER BY created_at DESC LIMIT 50;');
+            const usersRes = await pg.query('SELECT roblox_user_id, roblox_username, discord_id, kc_balance, has_discord_tag, boost_seconds_remaining, studio_role FROM studio_users ORDER BY created_at DESC LIMIT 50;');
             const codesRes = await pg.query('SELECT code, reward_kc, reward_item, is_claimed FROM studio_reward_codes ORDER BY created_at DESC LIMIT 50;');
             const kcSumRes = await pg.query('SELECT COALESCE(SUM(kc_balance), 0) as total_kc FROM studio_users;');
             await pg.end();
