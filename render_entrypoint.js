@@ -386,6 +386,8 @@ const server = http.createServer(async (req, res) => {
         th, td { text-align: left; padding: 12px 16px; font-size: 14px; border-bottom: 1px solid rgba(255,255,255,0.06); }
         th { color: var(--text-muted); font-weight: 600; text-transform: uppercase; font-size: 12px; }
         .tag-member { background: rgba(0,255,204,0.15); color: var(--neon-cyan); padding: 4px 8px; border-radius: 6px; font-weight: 600; font-size: 11px; }
+        .tag-owner { background: linear-gradient(135deg, rgba(255,215,0,0.25), rgba(255,0,127,0.25)); color: #FFD700; border: 1px solid #FFD700; padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 11px; box-shadow: 0 0 10px rgba(255,215,0,0.3); }
+        .tag-dev { background: rgba(0,162,255,0.2); color: #00A2FF; border: 1px solid #00A2FF; padding: 4px 10px; border-radius: 6px; font-weight: 700; font-size: 11px; }
         input, select {
             background: #0e1320; border: 1px solid rgba(255,255,255,0.15);
             color: #fff; padding: 10px 14px; border-radius: 8px; font-size: 14px; width: 100%;
@@ -549,27 +551,40 @@ const server = http.createServer(async (req, res) => {
 
                     // Populate players
                     const pt = document.getElementById('players-table');
-                    pt.innerHTML = data.users.map(u => \`
+                    pt.innerHTML = data.users.map(u => {
+                        const isOwner = (u.discord_id === '1414143825538191373' || (u.roblox_username && u.roblox_username.toLowerCase() === 'krylo_bloxmc'));
+                        const isDev = (u.roblox_username && u.roblox_username.toLowerCase() === 'teevee001');
+                        let tagHtml = '<span class="tag-member">STANDARD</span>';
+                        if (isOwner) {
+                            tagHtml = '<span class="tag-owner">👑 STUDIO CREATOR</span>';
+                        } else if (isDev) {
+                            tagHtml = '<span class="tag-dev">🛠️ LEAD DEVELOPER</span>';
+                        } else if (u.has_discord_tag) {
+                            tagHtml = '<span class="tag-member">💬 DISCORD MEMBER</span>';
+                        }
+
+                        return `
                         <tr>
-                            <td style="font-weight: 700; color: var(--neon-cyan);">\${u.roblox_username || 'Unknown'}</td>
-                            <td>\${u.roblox_user_id || 'N/A'}</td>
-                            <td><span style="font-family: monospace;">\${u.discord_id || 'N/A'}</span></td>
-                            <td style="font-weight: 700; color: #FFD700;">\${Number(u.kc_balance || 0).toLocaleString()} KC</td>
-                            <td>\${Math.floor((u.boost_seconds_remaining || 0) / 60)}m \${(u.boost_seconds_remaining || 0) % 60}s</td>
-                            <td><span class="tag-member">\${u.has_discord_tag ? '💬 MEMBER' : 'STANDARD'}</span></td>
+                            <td style="font-weight: 700; color: ${isOwner ? '#FFD700' : 'var(--neon-cyan)'};">${u.roblox_username || 'Unknown'}</td>
+                            <td>${u.roblox_user_id || 'N/A'}</td>
+                            <td><span style="font-family: monospace;">${u.discord_id || 'N/A'}</span></td>
+                            <td style="font-weight: 700; color: #FFD700;">${Number(u.kc_balance || 0).toLocaleString()} KC</td>
+                            <td>${isOwner ? '∞ PERMANENT' : Math.floor((u.boost_seconds_remaining || 0) / 60) + 'm ' + ((u.boost_seconds_remaining || 0) % 60) + 's'}</td>
+                            <td>${tagHtml}</td>
                         </tr>
-                    \`).join('');
+                        `;
+                    }).join('');
 
                     // Populate codes
                     const ct = document.getElementById('codes-table');
-                    ct.innerHTML = data.codes.map(c => \`
+                    ct.innerHTML = data.codes.map(c => `
                         <tr>
-                            <td style="font-family: monospace; font-weight: 700; color: var(--neon-cyan);">\${c.code}</td>
-                            <td style="font-weight: 700;">+\${Number(c.reward_kc).toLocaleString()} KC</td>
-                            <td>\${c.reward_item || 'None'}</td>
-                            <td>\${c.is_claimed ? '<span style="color: #FF4D4D;">Claimed</span>' : '<span style="color: var(--neon-green);">Active</span>'}</td>
+                            <td style="font-family: monospace; font-weight: 700; color: var(--neon-cyan);">${c.code}</td>
+                            <td style="font-weight: 700;">+${Number(c.reward_kc).toLocaleString()} KC</td>
+                            <td>${c.reward_item || 'None'}</td>
+                            <td>${c.is_claimed ? '<span style="color: #FF4D4D;">Claimed</span>' : '<span style="color: var(--neon-green);">Active</span>'}</td>
                         </tr>
-                    \`).join('');
+                    `).join('');
                 }
             } catch (err) {
                 console.error(err);
