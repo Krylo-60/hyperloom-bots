@@ -802,7 +802,7 @@ const giveawayCommands = [
 
 giveawayClient.once('ready', async () => {
     console.log(`🎁 [HyperLoom Giveaways] ONLINE as ${giveawayClient.user.tag}!`);
-    giveawayClient.user.setActivity('🎁 Giveaways for HyperLoom Studios', { type: 3 });
+    giveawayClient.user.setActivity('+1 HyperspeedRobot Escape 🎁', { type: 0 });
 
     try {
         const rest = new REST({ version: '10' }).setToken(GIVEAWAY_TOKEN);
@@ -931,7 +931,7 @@ const coreCommands = [
 
 coreClient.once('ready', async () => {
     console.log(`⚙️ [HyperLoom Bot] ONLINE as ${coreClient.user.tag}!`);
-    coreClient.user.setActivity('HyperLoom Studios 🛡️ 24/7 Cloud', { type: 3 });
+    coreClient.user.setActivity('+1 HyperspeedRobot Escape 🤖', { type: 0 });
 
     try {
         const rest = new REST({ version: '10' }).setToken(CORE_TOKEN);
