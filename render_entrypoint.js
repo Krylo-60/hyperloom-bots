@@ -1,4 +1,10 @@
-const { Client: PgClient } = require('pg');
+const { Client: RawPgClient } = require('pg');
+class PgClient extends RawPgClient {
+    constructor(opts) {
+        super(opts);
+        this.on('error', (err) => console.error('[PG Error]', err.message));
+    }
+}
 const dbUrl = process.env.DATABASE_URL;
 const http = require('http');
 const { 
@@ -20,6 +26,12 @@ const GIVEAWAY_TOKEN = process.env.DISCORD_TOKEN;
 const CORE_TOKEN = process.env.CORE_TOKEN;
 
 console.log('🚀 [HyperLoom Cloud] Initializing 24/7 Dual-Bot Fleet...');
+process.on('unhandledRejection', (err) => {
+    console.error('[Unhandled Rejection]', err && err.message ? err.message : err);
+});
+process.on('uncaughtException', (err) => {
+    console.error('[Uncaught Exception]', err && err.message ? err.message : err);
+});
 
 // ==========================================
 // 1. HTTP HEALTH & ROBLOX API SERVER
@@ -35,21 +47,28 @@ const server = http.createServer(async (req, res) => {
         return res.end();
     }
 
-    const url = new URL(req.url, `http://${req.headers.host}`);
+    let url;
+    try {
+        url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'Invalid request URL' }));
+    }
 
     // GET /: Health Check Endpoint for UptimeRobot
-    if (req.method === 'GET' && url.pathname === '/') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/') {
+        const payload = {
             status: 'online',
             fleet: 'HyperLoom Studios Discord Bots',
             uptime: process.uptime(),
             bots: {
-                giveawayBot: giveawayClient.isReady() ? 'ONLINE' : 'CONNECTING',
-                coreBot: coreClient.isReady() ? 'ONLINE' : 'CONNECTING'
+                giveawayBot: typeof giveawayClient !== 'undefined' && giveawayClient.isReady() ? 'ONLINE' : 'CONNECTING',
+                coreBot: typeof coreClient !== 'undefined' && coreClient.isReady() ? 'ONLINE' : 'CONNECTING'
             },
             timestamp: new Date().toISOString()
-        }));
+        };
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return req.method === 'HEAD' ? res.end() : res.end(JSON.stringify(payload));
     }
 
     // POST /api/redeem: Called by Roblox to redeem a code
@@ -762,6 +781,9 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Endpoint not found' }));
 });
+server.on('error', (err) => {
+    console.error('[HTTP Server Error]', err.message);
+});
 
 server.listen(PORT, '0.0.0.0', () => {
     console.log(`[Health Server & API] Listening on port ${PORT} (24/7 Cloud Ready)`);
@@ -1115,5 +1137,7 @@ coreClient.on('interactionCreate', async interaction => {
 // ==========================================
 // 4. LAUNCH BOTH BOTS
 // ==========================================
+giveawayClient.on('error', (err) => console.error('[Giveaway Client Error]', err.message));
+coreClient.on('error', (err) => console.error('[Core Client Error]', err.message));
 if (GIVEAWAY_TOKEN) giveawayClient.login(GIVEAWAY_TOKEN).catch(e => console.error('Giveaway login error:', e.message));
 if (CORE_TOKEN) coreClient.login(CORE_TOKEN).catch(e => console.error('Core login error:', e.message));
