@@ -1,4 +1,10 @@
-const { Client: PgClient } = require('pg');
+const { Client: RawPgClient } = require('pg');
+class PgClient extends RawPgClient {
+    constructor(opts) {
+        super(opts);
+        this.on('error', (err) => console.error('[PG Error]', err.message));
+    }
+}
 const dbUrl = process.env.DATABASE_URL;
 const http = require('http');
 const { 
@@ -18,8 +24,15 @@ const ms = require('ms');
 const PORT = process.env.PORT || 10000;
 const GIVEAWAY_TOKEN = process.env.DISCORD_TOKEN;
 const CORE_TOKEN = process.env.CORE_TOKEN;
+const ADMIN_KEY = process.env.ADMIN_KEY;
 
 console.log('🚀 [HyperLoom Cloud] Initializing 24/7 Dual-Bot Fleet...');
+process.on('unhandledRejection', (err) => {
+    console.error('[Unhandled Rejection]', err && err.message ? err.message : err);
+});
+process.on('uncaughtException', (err) => {
+    console.error('[Uncaught Exception]', err && err.message ? err.message : err);
+});
 
 // ==========================================
 // 1. HTTP HEALTH & ROBLOX API SERVER
@@ -35,21 +48,28 @@ const server = http.createServer(async (req, res) => {
         return res.end();
     }
 
-    const url = new URL(req.url, `http://${req.headers.host}`);
+    let url;
+    try {
+        url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'Invalid request URL' }));
+    }
 
     // GET /: Health Check Endpoint for UptimeRobot
-    if (req.method === 'GET' && url.pathname === '/') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/') {
+        const payload = {
             status: 'online',
             fleet: 'HyperLoom Studios Discord Bots',
             uptime: process.uptime(),
             bots: {
-                giveawayBot: giveawayClient.isReady() ? 'ONLINE' : 'CONNECTING',
-                coreBot: coreClient.isReady() ? 'ONLINE' : 'CONNECTING'
+                giveawayBot: typeof giveawayClient !== 'undefined' && giveawayClient.isReady() ? 'ONLINE' : 'CONNECTING',
+                coreBot: typeof coreClient !== 'undefined' && coreClient.isReady() ? 'ONLINE' : 'CONNECTING'
             },
             timestamp: new Date().toISOString()
-        }));
+        };
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return req.method === 'HEAD' ? res.end() : res.end(JSON.stringify(payload));
     }
 
     // POST /api/redeem: Called by Roblox to redeem a code
@@ -515,28 +535,11 @@ const server = http.createServer(async (req, res) => {
     <script>
         let adminKey = localStorage.getItem('hl_admin_key') || '';
 
-        function verifyPass() {
-            const val = document.getElementById('auth-pass').value.trim();
-            if (val === '24714') {
-                adminKey = val;
-                localStorage.setItem('hl_admin_key', val);
-                document.getElementById('auth-overlay').style.display = 'none';
-                document.getElementById('dashboard-content').style.filter = 'none';
-                document.getElementById('dashboard-content').style.pointerEvents = 'auto';
-                loadStats();
-                setInterval(loadStats, 10000);
-            } else {
-                document.getElementById('auth-err').style.display = 'block';
-            }
-        }
-
-        if (adminKey === '24714') {
-            document.getElementById('auth-overlay').style.display = 'none';
-            document.getElementById('dashboard-content').style.filter = 'none';
-            document.getElementById('dashboard-content').style.pointerEvents = 'auto';
-            loadStats();
-            setInterval(loadStats, 10000);
-        }
+     let statsInterval = null;
+             function unlockDashboard() { document.getElementById('auth-overlay').style.display = 'none'; document.getElementById('dashboard-content').style.filter = 'none'; document.getElementById('dashboard-content').style.pointerEvents = 'auto'; if (!statsInterval) { statsInterval = setInterval(loadStats, 10000); } }
+             async function verifyPass() { const val = document.getElementById('auth-pass').value.trim(); const errEl = document.getElementById('auth-err'); errEl.style.display = 'none'; if (!val) { errEl.style.display = 'block'; return; } try { const res = await fetch('/api/admin/stats', { headers: { 'Authorization': 'Bearer ' + val } }); if (!res.ok) { errEl.style.display = 'block'; return; } adminKey = val; localStorage.setItem('hl_admin_key', val); unlockDashboard(); loadStats(); } catch (e) { errEl.style.display = 'block'; } }
+             if (adminKey) { fetch('/api/admin/stats', { headers: { 'Authorization': 'Bearer ' + adminKey } }).then(res => { if (res.ok) { unlockDashboard(); loadStats(); } else { localStorage.removeItem('hl_admin_key'); adminKey = ''; } }).catch(() => {}); }
+             
 
         async function loadStats() {
             try {
@@ -639,16 +642,8 @@ const server = http.createServer(async (req, res) => {
         `);
     }
 
-    // Helper: Verify 24714 password for Admin APIs
-    const checkAuth = (req, res) => {
-        const auth = req.headers['authorization'] || '';
-        if (auth !== 'Bearer 24714') {
-            res.writeHead(401, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'Unauthorized: Invalid Creator Key' }));
-            return false;
-        }
-        return true;
-    };
+    // Helper: Verify ADMIN_KEY from environment for Admin APIs
+    const checkAuth = (req, res) => { if (!ADMIN_KEY) { res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Server misconfigured: ADMIN_KEY not set' })); return false; } const auth = req.headers['authorization'] || ''; if (auth !== 'Bearer ' + ADMIN_KEY) { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Unauthorized: Invalid Creator Key' })); return false; } return true; };
 
     // API: GET /api/admin/stats
     if (req.method === 'GET' && url.pathname === '/api/admin/stats') {
@@ -761,6 +756,9 @@ const server = http.createServer(async (req, res) => {
 
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Endpoint not found' }));
+});
+server.on('error', (err) => {
+    console.error('[HTTP Server Error]', err.message);
 });
 
 server.listen(PORT, '0.0.0.0', () => {
@@ -1115,5 +1113,7 @@ coreClient.on('interactionCreate', async interaction => {
 // ==========================================
 // 4. LAUNCH BOTH BOTS
 // ==========================================
+giveawayClient.on('error', (err) => console.error('[Giveaway Client Error]', err.message));
+coreClient.on('error', (err) => console.error('[Core Client Error]', err.message));
 if (GIVEAWAY_TOKEN) giveawayClient.login(GIVEAWAY_TOKEN).catch(e => console.error('Giveaway login error:', e.message));
 if (CORE_TOKEN) coreClient.login(CORE_TOKEN).catch(e => console.error('Core login error:', e.message));
