@@ -568,28 +568,28 @@ const server = http.createServer(async (req, res) => {
                             tagHtml = '<span class="tag-member">💬 DISCORD MEMBER</span>';
                         }
 
-                        return `
+                        return \`
                         <tr>
-                            <td style="font-weight: 700; color: ${isOwner ? '#FFD700' : 'var(--neon-cyan)'};">${u.roblox_username || 'Unknown'}</td>
-                            <td>${u.roblox_user_id || 'N/A'}</td>
-                            <td><span style="font-family: monospace;">${u.discord_id || 'N/A'}</span></td>
-                            <td style="font-weight: 700; color: #FFD700;">${Number(u.kc_balance || 0).toLocaleString()} KC</td>
-                            <td>${isOwner ? '∞ PERMANENT' : Math.floor((u.boost_seconds_remaining || 0) / 60) + 'm ' + ((u.boost_seconds_remaining || 0) % 60) + 's'}</td>
-                            <td>${tagHtml}</td>
+                            <td style="font-weight: 700; color: \${isOwner ? '#FFD700' : 'var(--neon-cyan)'};">\${u.roblox_username || 'Unknown'}</td>
+                            <td>\${u.roblox_user_id || 'N/A'}</td>
+                            <td><span style="font-family: monospace;">\${u.discord_id || 'N/A'}</span></td>
+                            <td style="font-weight: 700; color: #FFD700;">\${Number(u.kc_balance || 0).toLocaleString()} KC</td>
+                            <td>\${isOwner ? '∞ PERMANENT' : Math.floor((u.boost_seconds_remaining || 0) / 60) + 'm ' + ((u.boost_seconds_remaining || 0) % 60) + 's'}</td>
+                            <td>\${tagHtml}</td>
                         </tr>
-                        `;
+                        \`;
                     }).join('');
 
                     // Populate codes
                     const ct = document.getElementById('codes-table');
-                    ct.innerHTML = data.codes.map(c => `
+                    ct.innerHTML = data.codes.map(c => \`
                         <tr>
-                            <td style="font-family: monospace; font-weight: 700; color: var(--neon-cyan);">${c.code}</td>
-                            <td style="font-weight: 700;">+${Number(c.reward_kc).toLocaleString()} KC</td>
-                            <td>${c.reward_item || 'None'}</td>
-                            <td>${c.is_claimed ? '<span style="color: #FF4D4D;">Claimed</span>' : '<span style="color: var(--neon-green);">Active</span>'}</td>
+                            <td style="font-family: monospace; font-weight: 700; color: var(--neon-cyan);">\${c.code}</td>
+                            <td style="font-weight: 700;">+\${Number(c.reward_kc).toLocaleString()} KC</td>
+                            <td>\${c.reward_item || 'None'}</td>
+                            <td>\${c.is_claimed ? '<span style="color: #FF4D4D;">Claimed</span>' : '<span style="color: var(--neon-green);">Active</span>'}</td>
                         </tr>
-                    `).join('');
+                    \`).join('');
                 }
             } catch (err) {
                 console.error(err);
